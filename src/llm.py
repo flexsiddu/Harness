@@ -3,6 +3,7 @@ import os
 from openai import OpenAI
 from dotenv import load_dotenv
 from tools import TOOLS, TOOL_SCHEMAS
+from skills import skills_prompt
 
 load_dotenv()
 
@@ -11,10 +12,18 @@ client = OpenAI(
     api_key=os.environ["NVIDIA_API_KEY"],
 )
 
-SYSTEM_PROMPT = """
+SYSTEM_PROMPT = f"""
 You are a coding agent running on Windows (cmd.exe). Your job is to code. Always code.
 Use read_file, edit_file, and write_file for file operations, and bash (cmd.exe) for running scripts, tests, or listing directories.
 Always read a file before editing it. Answer back to the user once done.
+
+Your current working directory is: {os.getcwd()}
+
+You have skills available. Each one is a set of instructions for a task.
+If a skill matches what the user wants, call read_skill first and follow it.
+
+{skills_prompt()}
+
 """
 
 def call_llm(messages):

@@ -1,6 +1,8 @@
 import os
 import subprocess
 
+from skills import SKILLS
+
 
 def bash(command: str) -> str:
     """Run a Windows cmd.exe command and return its combined stdout and stderr."""
@@ -56,6 +58,11 @@ def edit_file(path: str, old_string: str, new_string: str) -> str:
     except Exception as e:
         return f"Error editing file '{path}': {e}"
 
+def read_skill(name: str) -> str:
+    """Open a skill and return its full instructions."""
+    if name not in SKILLS:
+        return f"No skill named '{name}'."
+    return SKILLS[name]["path"].read_text(encoding="utf-8")
 
 TOOL_SCHEMAS = [
     {
@@ -138,6 +145,23 @@ TOOL_SCHEMAS = [
             },
         },
     },
+    {
+        "type":"function",
+        "function": {
+            "name": "read_skill",
+            "description": "Open a skill and return its full instructions.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name of the skill to read",
+                    }
+                },
+                "required": ["name"],
+            },
+        },
+    }
 ]
 
 TOOLS = {
@@ -145,4 +169,5 @@ TOOLS = {
     "read_file": read_file,
     "write_file": write_file,
     "edit_file": edit_file,
+    "read_skill": read_skill,
 }
