@@ -42,8 +42,12 @@ def get_user_input() -> str:
 @contextmanager
 def thinking(label: str = "Thinking..."):
     """Show a spinner while waiting on the LLM or a tool."""
-    with console.status(f"[bold cyan]{label}[/bold cyan]", spinner="dots"):
-        yield
+    try:
+        with console.status(f"[bold cyan]{label}[/bold cyan]", spinner="dots"):
+            yield
+    except KeyboardInterrupt:
+        console.print("\n[dim]Cancelled.[/dim]")
+        raise
 
 
 def show_tool_call(name: str, args: dict):
@@ -75,6 +79,8 @@ def show_tool_output(output: str, max_lines: int = 12):
 
 def show_agent_response(content: str):
     """Render the agent's Markdown response with syntax-highlighted code blocks."""
+    if not content:
+        return
     console.print()
     console.print(
         Panel(

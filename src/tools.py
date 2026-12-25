@@ -4,11 +4,11 @@ import subprocess
 from skills import SKILLS
 
 
-def bash(command: str) -> str:
+def bash(command: str, workdir: str | None = None) -> str:
     """Run a Windows cmd.exe command and return its combined stdout and stderr."""
     try:
         result = subprocess.run(
-            command, shell=True, capture_output=True, text=True, timeout=60
+            command, shell=True, cwd=workdir, capture_output=True, text=True, timeout=60
         )
         return (result.stdout + result.stderr) or "(no output)"
     except subprocess.TimeoutExpired:
