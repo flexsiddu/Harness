@@ -1,39 +1,53 @@
+import json
 import os
 from openai import OpenAI
 from dotenv import load_dotenv
+from tools import TOOLS, TOOL_SCHEMAS
 
 load_dotenv()
 
 client = OpenAI(
-  base_url = "https://integrate.api.nvidia.com/v1",
-  api_key = os.environ["NVIDIA_API_KEY"]
+    base_url="https://integrate.api.nvidia.com/v1",
+    api_key=os.environ["NVIDIA_API_KEY"],
 )
 
 user_input = input("Enter your prompt: ")
 
 SYSTEM_PROMPT = """
-You are a coding agent. Your job is to code. Always code.
+You are a coding agent running on Windows (cmd.exe). Your job is to code. Always code.
+Use the bash tool to inspect files.
+Answer back to the user once exploration is done.
 """
 
-response = client.chat.completions.create(
-    model="nvidia/nemotron-3.5-super-vl-120b-a12b",
-    messages=[
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": user_input}
-    ]
-)
+messages = [
+    {"role": "system", "content": SYSTEM_PROMPT},
+    {"role": "user", "content": user_input},
+]
 
-output = response.choices[0].message.content
+while True:
+    response = client.chat.completions.create(
+        model="nvidia/nemotron-3.5-super-vl-120b-a12b",
+        messages=messages,
+        tools=TOOL_SCHEMAS,
+    )
 
-completion_details = response.usage.completion_tokens_details
-prompt_details = response.usage.prompt_tokens_details
+    message = response.choices[0].message
+    messages.append(message)  # Save the assistant's response (including any tool_calls)
 
-usage = {
-    "prompt_tokens": response.usage.prompt_tokens,
-    "completion_tokens": response.usage.completion_tokens,
-    "resoning_tokens": getattr(completion_details, "reasoning_tokens", None),
-    "cache_tokens": getattr(completion_details, "cache_tokens", None),
-}
+    # If no tool calls, we have the final answer
+    if not message.tool_calls:
+        print("\nAgent:", message.content)
+        break
 
-print("\nAgent: ", output, "\n")
-print(usage)
+    # Execute each requested tool call and feed the result back
+    for tool_call in message.tool_calls:
+        if tool_call.function.name == "bash":
+            args = json.loads(tool_call.function.arguments)
+            cmd = args["command"]
+            tool_output = TOOLS["bash"](cmd)
+
+            messages.append({
+                "role": "tool",
+                "tool_call_id": tool_call.id,
+                "content": tool_output or "(no output)",
+            })
