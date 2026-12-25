@@ -11,20 +11,14 @@ client = OpenAI(
     api_key=os.environ["NVIDIA_API_KEY"],
 )
 
-user_input = input("Enter your prompt: ")
-
 SYSTEM_PROMPT = """
 You are a coding agent running on Windows (cmd.exe). Your job is to code. Always code.
-Use the bash tool to inspect files.
-Answer back to the user once exploration is done.
+Use read_file, edit_file, and write_file for file operations, and bash (cmd.exe) for running scripts, tests, or listing directories.
+Always read a file before editing it. Answer back to the user once done.
 """
 
-messages = [
-    {"role": "system", "content": SYSTEM_PROMPT},
-    {"role": "user", "content": user_input},
-]
+def call_llm(messages):
 
-while True:
     response = client.chat.completions.create(
         model="nvidia/nemotron-3.5-super-vl-120b-a12b",
         messages=messages,
@@ -32,22 +26,32 @@ while True:
     )
 
     message = response.choices[0].message
-    messages.append(message)  # Save the assistant's response (including any tool_calls)
+    completion_details = response.usage.completion_tokens_details
+    prompt_details = response.usage.prompt_tokens_details
 
-    # If no tool calls, we have the final answer
-    if not message.tool_calls:
-        print("\nAgent:", message.content)
-        break
+    usage = {
+        "prompt_tokens": response.usage.prompt_tokens,
+        "completion_tokens": response.usage.completion_tokens,
+        "reasoning_tokens": getattr(completion_details, "reasoning_tokens", None),
+        "cached_tokens": getattr(prompt_details, "cached_tokens", None),
+    }
+    return message, usage
 
-    # Execute each requested tool call and feed the result back
-    for tool_call in message.tool_calls:
-        if tool_call.function.name == "bash":
-            args = json.loads(tool_call.function.arguments)
-            cmd = args["command"]
-            tool_output = TOOLS["bash"](cmd)
+if __name__ == "__main__":
+    user_input = input("Enter your prompt: ")
 
-            messages.append({
-                "role": "tool",
-                "tool_call_id": tool_call.id,
-                "content": tool_output or "(no output)",
-            })
+    message, usage = call_llm([
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user_input},
+    ])
+
+    print("\nAgent: ", message.content, "\n")
+
+    if message.tool_calls:
+        tool_call = message.tool_calls[0]
+        args = json.loads(tool_call.function.arguments)
+        result = TOOLS[tool_call.function.name](**args)
+        print("Tool: ", tool_call.function.name, args)
+        print(result, "\n")
+
+    print(usage)
