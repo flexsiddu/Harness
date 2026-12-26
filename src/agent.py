@@ -2,6 +2,8 @@ import json
 from llm import SYSTEM_PROMPT, call_llm
 from tools import TOOLS
 from permission import PermissionPolicy, PermissionDecision
+from memory import MemoryManager
+from planning import plan
 import ui
 
 MODEL_NAME = "nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -11,8 +13,8 @@ def main():
     ui.show_banner(MODEL_NAME)
 
     permission = PermissionPolicy()
-
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    memory = MemoryManager(SYSTEM_PROMPT)
+    messages = memory.build_initial_messages()
 
     while True:
         user_input = ui.get_user_input()
@@ -22,20 +24,30 @@ def main():
             break
 
         if user_input.lower() == "/clear":
-            messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+            memory = MemoryManager(SYSTEM_PROMPT)
+            messages = memory.build_initial_messages()
             ui.show_info("Conversation history cleared.")
             continue
 
         if not user_input:
             continue
 
-        messages.append({"role": "user", "content": user_input})
+        memory.add({"role": "user", "content": user_input})
 
         while True:
+            # Compaction only runs at clean turn boundaries (history ends in a
+            # user or tool message), so an assistant tool_calls message is never
+            # sliced away from its tool responses.
+            if memory.should_compact():
+                ui.show_info("Conversation memory budget reached — compacting older turns...")
+                memory.compact(call_llm)
+
             with ui.thinking("Thinking..."):
                 message, usage = call_llm(messages)
 
-            messages.append(message.model_dump(exclude_none=True))
+            memory.record_usage(usage)
+            assistant_msg = message.model_dump(exclude_none=True)
+            memory.add(assistant_msg)
 
             if message.content:
                 ui.show_agent_response(message.content)
@@ -46,6 +58,7 @@ def main():
 
             for tool_call in message.tool_calls:
                 name = tool_call.function.name
+                approved = False
                 try:
                     args = json.loads(tool_call.function.arguments)
                 except json.JSONDecodeError as e:
@@ -77,7 +90,11 @@ def main():
                                 tool_output = f"Error running '{name}': {e}"
                     ui.show_tool_output(tool_output)
 
-                messages.append({
+                # Surface plan changes in the UI (Phase 2).
+                if name in ("write_plan", "update_plan") and approved:
+                    ui.show_plan(plan)
+
+                memory.add({
                     "role": "tool",
                     "tool_call_id": tool_call.id,
                     "content": tool_output,

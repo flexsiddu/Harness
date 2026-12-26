@@ -2,6 +2,7 @@ import os
 import subprocess
 
 from skills import SKILLS
+from planning import plan
 
 
 def bash(command: str, workdir: str | None = None) -> str:
@@ -63,6 +64,24 @@ def read_skill(name: str) -> str:
     if name not in SKILLS:
         return f"No skill named '{name}'."
     return SKILLS[name]["path"].read_text(encoding="utf-8")
+
+def write_plan(steps):
+    """Create or replace the active plan with ordered steps."""
+    try:
+        plan.write_plan(steps)
+        return f"Plan written with {len(plan.steps)} steps. Saved to PLAN.md."
+    except Exception as e:
+        return f"Error writing plan: {e}"
+
+
+def update_plan(step_id, status, notes=None):
+    """Update a plan step's status (pending / in_progress / done)."""
+    try:
+        plan.update_plan(step_id, status, notes)
+        return f"Plan updated: step {step_id} is now {status}. Saved to PLAN.md."
+    except Exception as e:
+        return f"Error updating plan: {e}"
+
 
 TOOL_SCHEMAS = [
     {
@@ -161,7 +180,67 @@ TOOL_SCHEMAS = [
                 "required": ["name"],
             },
         },
-    }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "write_plan",
+            "description": "Create or replace the active plan with ordered steps.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "steps": {
+                        "type": "array",
+                        "description": "Ordered list of plan steps.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": {
+                                    "type": "string",
+                                    "description": "Short step title.",
+                                },
+                                "status": {
+                                    "type": "string",
+                                    "description": "Step status: pending / in_progress / done (default pending).",
+                                },
+                                "notes": {
+                                    "type": "string",
+                                    "description": "Optional notes attached to the step.",
+                                },
+                            },
+                            "required": ["title"],
+                        },
+                    }
+                },
+                "required": ["steps"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_plan",
+            "description": "Update a plan step's status (pending / in_progress / done).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "step_id": {
+                        "type": "integer",
+                        "description": "The step id to update.",
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "New status: pending / in_progress / done.",
+                    },
+                    "notes": {
+                        "type": "string",
+                        "description": "Optional notes to attach to the step.",
+                    },
+                },
+                "required": ["step_id", "status"],
+            },
+        },
+    },
 ]
 
 TOOLS = {
@@ -170,4 +249,6 @@ TOOLS = {
     "write_file": write_file,
     "edit_file": edit_file,
     "read_skill": read_skill,
+    "write_plan": write_plan,
+    "update_plan": update_plan,
 }

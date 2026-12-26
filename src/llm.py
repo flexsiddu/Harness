@@ -26,13 +26,16 @@ If a skill matches what the user wants, call read_skill first and follow it.
 
 """
 
-def call_llm(messages):
+def call_llm(messages, use_tools=True):
 
-    response = client.chat.completions.create(
-        model="nvidia/nemotron-3.5-super-vl-120b-a12b",
-        messages=messages,
-        tools=TOOL_SCHEMAS,
-    )
+    kwargs = {
+        "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "messages": messages,
+    }
+    if use_tools:
+        kwargs["tools"] = TOOL_SCHEMAS
+
+    response = client.chat.completions.create(**kwargs)
 
     message = response.choices[0].message
     completion_details = response.usage.completion_tokens_details

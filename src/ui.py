@@ -4,6 +4,7 @@ from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.rule import Rule
+from rich.table import Table
 from rich.text import Text
 
 console = Console()
@@ -144,6 +145,25 @@ def show_usage(usage: dict):
         parts.append(f"cached: {usage['cached_tokens']}")
 
     console.print(Rule(" · ".join(parts), style="dim", align="right"))
+
+
+def show_plan(plan):
+    """Render the active plan as a clean table."""
+    console.print()
+    table = Table(title="Active Plan", border_style="cyan", header_style="bold cyan")
+    table.add_column("ID", style="dim", width=4)
+    table.add_column("Status", width=14)
+    table.add_column("Step")
+    table.add_column("Notes", style="dim")
+    for step in plan.steps:
+        status_style = {"pending": "yellow", "in_progress": "cyan", "done": "green"}[step.status]
+        table.add_row(
+            str(step.id),
+            f"[{status_style}]{step.status}[/{status_style}]",
+            step.title,
+            step.notes or "",
+        )
+    console.print(table)
 
 
 def show_info(message: str):
