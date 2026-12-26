@@ -55,7 +55,7 @@ class PermissionPolicy:
         # Destructive bash is always gated, regardless of 'always' scope.
         if tool_name == "bash":
             command = (args or {}).get("command", "")
-            if self._is_destructive(command):
+            if self.is_destructive(command):
                 return PermissionDecision.NEEDS_HUMAN
             # Non-destructive bash: honours per-tool 'always'.
             if tool_name in self._always_approved:
@@ -72,6 +72,11 @@ class PermissionPolicy:
         if tool_name in self.READ_ONLY_TOOLS:
             return PermissionDecision.SELF_APPROVE
 
+        # delegate_tasks only fans out read-only sub-agents and performs no
+        # writes itself, so it is self-approve on the coordinator thread.
+        if tool_name == "delegate_tasks":
+            return PermissionDecision.SELF_APPROVE
+
         # Unknown / future tools default to needs-human.
         return PermissionDecision.NEEDS_HUMAN
 
@@ -83,7 +88,8 @@ class PermissionPolicy:
         """Clear all per-tool 'always' approvals (e.g. session reset)."""
         self._always_approved.clear()
 
-    def _is_destructive(self, command: str) -> bool:
+    def is_destructive(self, command: str) -> bool:
+        """True if a bash command matches a destructive pattern and must be blocked."""
         if not command:
             return False
         lowered = command.lower()

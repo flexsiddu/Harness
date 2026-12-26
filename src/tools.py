@@ -1,9 +1,11 @@
 import os
 import subprocess
+import json
 
 from skills import SKILLS
 from planning import plan
 
+MAX_PARALLEL_TASKS = 8
 
 def bash(command: str, workdir: str | None = None) -> str:
     """Run a Windows cmd.exe command and return its combined stdout and stderr."""
@@ -81,6 +83,36 @@ def update_plan(step_id, status, notes=None):
         return f"Plan updated: step {step_id} is now {status}. Saved to PLAN.md."
     except Exception as e:
         return f"Error updating plan: {e}"
+
+
+def delegate_tasks(tasks: list[str]) -> str:
+    """Fan out independent read-only exploration tasks to parallel sub-agents."""
+    # Unwrap if the model double-encoded the array as a JSON string
+    if isinstance(tasks, str):
+        try:
+            tasks = json.loads(tasks)
+        except json.JSONDecodeError:
+            return "Error: 'tasks' must be a JSON array of strings, not a plain string."
+
+    if not isinstance(tasks, list) or not all(isinstance(t, str) and t.strip() for t in tasks):
+        return "Error: 'tasks' must be a non-empty list of task strings."
+
+    if len(tasks) > MAX_PARALLEL_TASKS:
+        return f"Error: too many tasks ({len(tasks)}). Maximum allowed is {MAX_PARALLEL_TASKS}."
+
+    from coordinator import run_parallel_tasks
+
+    answers = run_parallel_tasks(tasks)
+    if not answers:
+        return "No tasks were delegated."
+    parts = []
+    for i, answer in enumerate(answers, start=1):
+        parts.append(f"--- Sub-agent {i} result ---\n{answer}")
+    return "\n\n".join(parts)
+
+
+# Alias so both names resolve to the same coordinator tool.
+run_subagents = delegate_tasks
 
 
 TOOL_SCHEMAS = [
@@ -241,6 +273,27 @@ TOOL_SCHEMAS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "delegate_tasks",
+            "description": "Fan out independent read-only codebase exploration tasks to parallel read-only sub-agents. Each sub-agent can read files, read skills, and run safe read-only bash commands, but cannot write, edit, or delete anything and cannot ask for human approval. Use this to explore multiple areas of the codebase at once. All write_file / edit_file / destructive bash calls stay sequential on this main thread.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "tasks": {
+                        "type": "array",
+                        "description": "Independent read-only exploration tasks for sub-agents (2-4 works well).",
+                        "items": {
+                            "type": "string",
+                        },
+                        "minItems": 1,
+                    }
+                },
+                "required": ["tasks"],
+            },
+        },
+    },
 ]
 
 TOOLS = {
@@ -251,4 +304,6 @@ TOOLS = {
     "read_skill": read_skill,
     "write_plan": write_plan,
     "update_plan": update_plan,
+    "delegate_tasks": delegate_tasks,
+    "run_subagents": run_subagents,
 }

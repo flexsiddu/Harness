@@ -82,8 +82,14 @@ def main():
 
                         if approved:
                             try:
-                                with ui.thinking(f"Running {name}..."):
+                                if name == "delegate_tasks":
+                                    # The coordinator owns its own spinner and
+                                    # thread pool; do not nest another
+                                    # console.status around it.
                                     tool_output = TOOLS[name](**args)
+                                else:
+                                    with ui.thinking(f"Running {name}..."):
+                                        tool_output = TOOLS[name](**args)
                             except TypeError as e:
                                 tool_output = f"Error calling '{name}': {e}. Check the tool schema."
                             except Exception as e:

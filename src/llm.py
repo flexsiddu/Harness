@@ -22,18 +22,26 @@ Your current working directory is: {os.getcwd()}
 You have skills available. Each one is a set of instructions for a task.
 If a skill matches what the user wants, call read_skill first and follow it.
 
+Coordinator tool (read-only fan-out):
+- delegate_tasks(tasks): fan out independent read-only codebase exploration
+  tasks to parallel read-only sub-agents. Each sub-agent can read files,
+  read skills, and run safe read-only bash commands, but cannot write, edit,
+  or delete anything and cannot ask for human approval. Use it to explore
+  multiple areas of the codebase at once. All write_file / edit_file /
+  destructive bash calls stay sequential on this main thread.
+
 {skills_prompt()}
 
 """
 
-def call_llm(messages, use_tools=True):
+def call_llm(messages, use_tools=True, tools=None):
 
     kwargs = {
         "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
         "messages": messages,
     }
     if use_tools:
-        kwargs["tools"] = TOOL_SCHEMAS
+        kwargs["tools"] = tools if tools is not None else TOOL_SCHEMAS
 
     response = client.chat.completions.create(**kwargs)
 
