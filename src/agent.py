@@ -1,6 +1,7 @@
 import json
 from llm import SYSTEM_PROMPT, call_llm
 from tools import TOOLS
+from permission import PermissionPolicy, PermissionDecision
 import ui
 
 MODEL_NAME = "nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -8,6 +9,8 @@ MODEL_NAME = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
 def main():
     ui.show_banner(MODEL_NAME)
+
+    permission = PermissionPolicy()
 
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
 
@@ -53,13 +56,25 @@ def main():
                     if name not in TOOLS:
                         tool_output = f"Error: unknown tool '{name}'."
                     else:
-                        try:
-                            with ui.thinking(f"Running {name}..."):
-                                tool_output = TOOLS[name](**args)
-                        except TypeError as e:
-                            tool_output = f"Error calling '{name}': {e}. Check the tool schema."
-                        except Exception as e:
-                            tool_output = f"Error running '{name}': {e}"
+                        # Pre-tool permission hook (Phase 1).
+                        decision = permission.tier(name, args)
+                        approved = True
+                        if decision == PermissionDecision.NEEDS_HUMAN:
+                            choice = ui.get_approval(name, args)
+                            if choice == "n":
+                                tool_output = f"Error: tool '{name}' was not approved by the user."
+                                approved = False
+                            elif choice == "a":
+                                permission.mark_always(name)
+
+                        if approved:
+                            try:
+                                with ui.thinking(f"Running {name}..."):
+                                    tool_output = TOOLS[name](**args)
+                            except TypeError as e:
+                                tool_output = f"Error calling '{name}': {e}. Check the tool schema."
+                            except Exception as e:
+                                tool_output = f"Error running '{name}': {e}"
                     ui.show_tool_output(tool_output)
 
                 messages.append({

@@ -50,6 +50,45 @@ def thinking(label: str = "Thinking..."):
         raise
 
 
+def get_approval(tool_name: str, args: dict) -> str:
+    """Prompt the user for y/n/a approval before running a tool.
+
+    Returns 'y', 'n', or 'a' (always for this tool this session).
+    """
+    arg_summary = ", ".join(
+        f"{k}={repr(v) if len(str(v)) <= 80 else repr(str(v)[:77] + '...')}"
+        for k, v in args.items()
+    )
+    console.print()
+    console.print(
+        f"[bold yellow]? Approve[/bold yellow] [bold cyan]{tool_name}[/bold cyan]"
+        f"([dim]{arg_summary}[/dim])?"
+    )
+    while True:
+        try:
+            prompt = Text()
+            prompt.append("❯ ", style="bold cyan")
+            prompt.append("[", style="dim")
+            prompt.append("y", style="bold")
+            prompt.append("]es / ", style="dim")
+            prompt.append("[", style="dim")
+            prompt.append("n", style="bold")
+            prompt.append("]o / ", style="dim")
+            prompt.append("[", style="dim")
+            prompt.append("a", style="bold")
+            prompt.append("]lways: ", style="dim")
+            choice = console.input(prompt).strip().lower()
+        except (KeyboardInterrupt, EOFError):
+            return "n"
+        if choice in ("y", "yes"):
+            return "y"
+        if choice in ("n", "no"):
+            return "n"
+        if choice in ("a", "always"):
+            return "a"
+        console.print("[dim]Please answer y, n, or a.[/dim]")
+
+
 def show_tool_call(name: str, args: dict):
     """Display the tool being invoked and its arguments."""
     arg_summary = ", ".join(

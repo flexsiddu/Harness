@@ -39,21 +39,21 @@ All five stay within the existing CLI architecture — no web UI, no new major d
 
 | Feature | Approach |
 |---------|----------|
-| 1. Permission for self | Risk-tiered tool registry: `read` auto-approves, `write` self-justifies + logs, `destructive` (e.g. `rm`, destructive `bash`) requires human |
-| 2. Human input | Pre-tool hook in `agent.py` loop; pauses with `ui.get_user_input()` showing tool name + args; options: `y`/`n`/`a` (always this session) |
-| 3. Memory | Token-budgeted sliding window + LLM summary injection; summaries accumulate as system messages |
-| 4. Parallel agent workflows | **Coordinator + sub-agents**: coordinator owns the plan and message history, spawns sub-agents for independent plan steps, aggregates results back |
+| 1. Permission for self | Risk-tiered tool registry: `read` auto-approves, `write`/`edit` self-justify + log and require human `y/n/a` approval, `destructive` (`rm`/`del`/`rmdir`, destructive `bash`) requires human; `PermissionPolicy` scans both Unix and Windows `cmd.exe` destructive patterns (`del`, `rmdir`, `rd`, `erase`, `move`, `powershell`, `>`, `>>`) |
+| 2. Human input | Pre-tool hook in `agent.py` loop; pauses with `ui.get_user_input()` showing tool name + args; options: `y`/`n`/`a` (always this session); `write_file` and `edit_file` always pass through the `y/n/a` gate so no file is modified without approval |
+| 3. Memory | Token-budgeted sliding window; real token counter from `response.usage.prompt_tokens` (no character heuristic); compaction triggers only when crossing ~80% of budget; summary folded into a single consolidated block (one `system` message replaced in place) so prefix caching stays intact between compactions |
+| 4. Parallel agent workflows | **Coordinator + sub-agents**: coordinator owns the plan, message history, and the single Rich spinner; sub-agents run silently or emit plain thread-safe status lines (never `ui.thinking()`/`console.status()`); sub-agents restricted to read-only tools (`read_file`, `read_skill`, safe `bash`); all `write_file`/`edit_file`/destructive calls stay sequential on the coordinator thread |
 | 5. Planning | Inline plan artifact (plan steps live in message history and/or a `PLAN.md`), checked off during execution; feeds the approval layer |
 
 ## How the pieces fit together
-- **Permission (1) + human gate (2)** share one approval layer. A `PermissionPolicy` assigns each tool a risk tier and returns `self-approve` / `needs-human`. The agent loop checks it before `TOOLS[name](**args)`.
-- **Memory (3)** wraps the `messages` list in `agent.py`. A token counter triggers summarization of the oldest turns before they fall out of the window.
+- **Permission (1) + human gate (2)** share one approval layer in `permission.py`. A `PermissionPolicy` assigns each tool a risk tier and returns `self-approve` / `needs-human`. It scans both Unix and Windows `cmd.exe` destructive patterns (`del`, `rmdir`, `rd`, `erase`, `move`, `powershell`, `>`, `>>`). `write_file` and `edit_file` are `needs-human` and go through the `y/n/a` gate. The agent loop checks the policy before `TOOLS[name](**args)`.
+- **Memory (3)** wraps the `messages` list in `agent.py`. The real token counter reads `response.usage.prompt_tokens` from the last LLM response (no character heuristic). Compaction triggers only when total tokens cross ~80% of budget. The oldest non-system turns are summarized via one LLM call and folded into a single consolidated block that replaces the previous summary in place — never accumulating multiple mid-conversation `system` messages — so prefix caching stays intact between compactions.
 - **Planning (5)** produces the step list that the coordinator consumes. Each step names its tool(s), so the approval layer can pre-check them.
-- **Parallel (4)** runs independent plan steps as sub-agents (separate `agent.py` invocations or threads with isolated message histories), then returns results to the coordinator, which merges them back into the main conversation.
+- **Parallel (4)**: the coordinator holds the single Rich spinner and runs sequentially all `write_file`/`edit_file`/destructive calls. Independent plan steps run as read-only sub-agents (read-only tools only: `read_file`, `read_skill`, safe `bash`); sub-agents never call `ui.thinking()`/`console.status()` — they run silently or log plain thread-safe status lines — so concurrent threads never collide on Rich `Live` or on `stdin` for human approval. Results are aggregated back into the coordinator's conversation.
 
 ## What's left to the builder
-- Exact token-counting method (character heuristic vs. `tiktoken` if a dep is added).
-- Exact risk-tier assignment per tool name / per argument pattern (e.g., `bash` with `rm` = destructive).
+- Token-counting method: `response.usage.prompt_tokens` from the last LLM response (decided; no `tiktoken` or character heuristic).
+- Risk-tier assignment: `write_file`/`edit_file` = `needs-human` via `y/n/a`; destructive `bash` patterns scanned for both Unix and Windows `cmd.exe` (decided in `permission.py`).
 - Sub-agent communication mechanism (shared plan file on disk vs. in-process message queue).
 - Plan artifact format (Markdown `PLAN.md` vs. structured blocks in message history).
 - Summary prompt wording and what it must preserve (decisions, file paths, pending tasks).
@@ -67,3 +67,20 @@ All five stay within the existing CLI architecture — no web UI, no new major d
 - New file: `src/memory.py` (or in `agent.py`) — token budget + summarization
 - New file: `src/planning.py` (or in `agent.py`) — plan artifact read/write
 - New file: `src/coordinator.py` — sub-agent spawning and result aggregation
+
+## Phased Implementation Order
+
+**Phase 1: `permission.py` + `ui.py` `y/n/a` approval hook**
+- `PermissionPolicy` with risk tiers (`self-approve` / `needs-human`) and Windows-aware destructive-pattern detection (`del`, `rmdir`, `rd`, `erase`, `move`, `powershell`, `>`, `>>` alongside Unix `rm`, `rmdir`, etc.)
+- `write_file` and `edit_file` classed as `needs-human`, routed through the `y/n/a` gate — no file is modified without approval
+- `ui.py`: approval prompt showing tool name + args with `y`/`n`/`a` (yes / no / always-for-session), wired into the `agent.py` pre-tool hook
+
+**Phase 2: `memory.py` + `planning.py`**
+- `memory.py`: real token counter from `response.usage.prompt_tokens` (no character heuristic); compaction triggers only when crossing ~80% of budget; summary folded into a single consolidated block replaced in place, not accumulating mid-conversation `system` messages, so prefix caching stays intact between compactions
+- `planning.py`: plan artifact read/write; steps checked off during execution; feeds the approval layer
+
+**Phase 3: `coordinator.py` (read-only parallel sub-agents)**
+- Coordinator owns the plan, message history, and the single Rich spinner
+- Sub-agents restricted to read-only tools (`read_file`, `read_skill`, safe `bash`) — never `write_file`, `edit_file`, or destructive `bash`
+- Sub-agents never call `ui.thinking()`/`console.status()`; they run silently or log plain thread-safe status lines while the coordinator holds the single spinner, avoiding Rich `LiveError` and `stdin` collisions
+- All `write_file`/`edit_file`/destructive calls stay sequential on the main coordinator thread
