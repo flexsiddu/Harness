@@ -11,10 +11,10 @@ import json
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from llm import call_llm
-from tools import TOOLS, TOOL_SCHEMAS
-from permission import PermissionPolicy, PermissionDecision
-import ui
+from .llm import call_llm
+from .tools import TOOLS, TOOL_SCHEMAS
+from .permission import PermissionPolicy, PermissionDecision
+from . import ui
 
 # Read-only toolset exposed to sub-agents.  write_file / edit_file /
 # write_plan / delegate_tasks are deliberately excluded: no writes and no

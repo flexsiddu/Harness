@@ -1,9 +1,16 @@
+"""All agent tools and TOOL_SCHEMAS in one place.
+
+Every tool the agent can call is defined here and registered in both the
+``TOOLS`` dict (name → callable) and the ``TOOL_SCHEMAS`` list (OpenAI
+function-calling schemas).  No tool implementations live outside this file.
+"""
+
 import os
 import subprocess
 import json
 
-from skills import SKILLS
-from planning import plan
+from .skills import SKILLS
+from .planning import plan
 
 MAX_PARALLEL_TASKS = 8
 
@@ -100,7 +107,7 @@ def delegate_tasks(tasks: list[str]) -> str:
     if len(tasks) > MAX_PARALLEL_TASKS:
         return f"Error: too many tasks ({len(tasks)}). Maximum allowed is {MAX_PARALLEL_TASKS}."
 
-    from coordinator import run_parallel_tasks
+    from .coordinator import run_parallel_tasks
 
     answers = run_parallel_tasks(tasks)
     if not answers:

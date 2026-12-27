@@ -1,3 +1,13 @@
+"""Rich UI components for the Harness CLI.
+
+Contains all terminal rendering: banner, input prompt, spinner, approval
+dialog, tool call/output display, agent response, usage footer, plan table,
+and info/error messages.
+
+The ``format_args`` helper is shared by ``get_approval`` and
+``show_tool_call`` so argument summarisation lives in one place.
+"""
+
 import os
 from contextlib import contextmanager
 from rich.console import Console
@@ -8,6 +18,18 @@ from rich.table import Table
 from rich.text import Text
 
 console = Console()
+
+
+def format_args(args: dict) -> str:
+    """Summarise a dict of tool arguments into a single-line display string.
+
+    Long values are truncated to keep the terminal readable.  Used by both
+    ``get_approval`` and ``show_tool_call``.
+    """
+    return ", ".join(
+        f"{k}={repr(v) if len(str(v)) <= 80 else repr(str(v)[:77] + '...')}"
+        for k, v in args.items()
+    )
 
 
 def show_banner(model: str):
@@ -56,10 +78,7 @@ def get_approval(tool_name: str, args: dict) -> str:
 
     Returns 'y', 'n', or 'a' (always for this tool this session).
     """
-    arg_summary = ", ".join(
-        f"{k}={repr(v) if len(str(v)) <= 80 else repr(str(v)[:77] + '...')}"
-        for k, v in args.items()
-    )
+    arg_summary = format_args(args)
     console.print()
     console.print(
         f"[bold yellow]? Approve[/bold yellow] [bold cyan]{tool_name}[/bold cyan]"
@@ -92,10 +111,7 @@ def get_approval(tool_name: str, args: dict) -> str:
 
 def show_tool_call(name: str, args: dict):
     """Display the tool being invoked and its arguments."""
-    arg_summary = ", ".join(
-        f"{k}={repr(v) if len(str(v)) <= 80 else repr(str(v)[:77] + '...')}"
-        for k, v in args.items()
-    )
+    arg_summary = format_args(args)
     console.print(f"  [bold yellow]⚡ {name}[/bold yellow]([dim]{arg_summary}[/dim])")
 
 

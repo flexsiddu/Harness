@@ -14,7 +14,7 @@ complete older turns, so a pending assistant tool call is always paired with
 its responses.
 """
 
-from llm import call_llm
+from .llm import call_llm
 
 MAX_TOKENS = 60000
 COMPACTION_RATIO = 0.80

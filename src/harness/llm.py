@@ -1,11 +1,21 @@
+"""OpenAI SDK client wrapper for the Harness agent.
+
+Provides a configured OpenAI client (pointed at the NVIDIA API endpoint)
+and a ``call_llm`` helper that returns the assistant message plus a usage
+dict with prompt/completion/reasoning/cached token counts.
+"""
+
 import json
 import os
-from openai import OpenAI
 from dotenv import load_dotenv
-from tools import TOOLS, TOOL_SCHEMAS
-from skills import skills_prompt
 
+# Load .env before importing local modules so SKILL_DIR (and NVIDIA_API_KEY)
+# are available when skills.py / tools.py are imported at module load time.
 load_dotenv()
+
+from openai import OpenAI
+from .tools import TOOLS, TOOL_SCHEMAS
+from .skills import skills_prompt
 
 client = OpenAI(
     base_url="https://integrate.api.nvidia.com/v1",

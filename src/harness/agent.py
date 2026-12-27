@@ -1,10 +1,13 @@
+"""Main CLI loop and entry point for the Harness coding agent."""
+
 import json
-from llm import SYSTEM_PROMPT, call_llm
-from tools import TOOLS
-from permission import PermissionPolicy, PermissionDecision
-from memory import MemoryManager
-from planning import plan
-import ui
+
+from .llm import SYSTEM_PROMPT, call_llm
+from .tools import TOOLS
+from .permission import PermissionPolicy, PermissionDecision
+from .memory import MemoryManager
+from .planning import plan
+from . import ui
 
 MODEL_NAME = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
