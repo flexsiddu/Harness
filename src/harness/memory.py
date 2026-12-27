@@ -104,7 +104,7 @@ class MemoryManager:
             "file paths created or modified, APIs or interfaces discovered, pending "
             "tasks, and any user constraints. Do not summarize the most recent turns. "
             "Write a single summary block suitable for folding back into the system "
-            "prompt."
+            "prompt. Keep the summary concise and under 250 words."
         )
         summary_messages = [
             {"role": "system", "content": instruction},

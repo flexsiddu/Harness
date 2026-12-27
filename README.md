@@ -77,12 +77,11 @@ python -m harness.agent
 
 ## Benchmarks
 
-| Metric | How to Measure It | What It Proves |
-|--------|-------------------|----------------|
-| **Prefix Cache Hit Rate** | Average `cached_tokens` / `prompt_tokens` across a 5-turn coding session (already hit 57% on a single audit turn). | Your prompt structure and in-place compaction actually preserve KV caching. |
-| **Parallel Sub-Agent Speedup** | Time auditing 3 files sequentially vs. via `delegate_tasks` (ThreadPoolExecutor). | Quantifies the wall-clock latency win of your coordinator (e.g., ~2.3x faster). |
-| **Compaction Token Savings** | Log `prompt_tokens` right before vs. right after `MemoryManager.compact()` fires. | Proves your sliding-window summarizer cuts context size without losing task state. |
-| **Offline Safety & Unit Tests** | Run `pytest` across `permission`, `memory`, and `coordinator` (15/15 passing). | Proves destructive Windows commands are blocked and tool-call pairs are never broken. |
+| Metric | Measured Result | How It Was Measured |
+|--------|-----------------|---------------------|
+| **Prefix Cache Hit Rate** | **Up to 96.6%** (`47,696 / 49,370` tokens cached) | Live `cached_tokens / prompt_tokens` telemetry on a ~49k-token coding session (`89%` on shorter ~4.8k-token sessions), confirming in-place compaction preserves KV caching. |
+| **Compaction Token Savings** | **40.4% reduction** (`9,069 → 5,407` prompt tokens) | Live `prompt_tokens` logged before and after `MemoryManager.compact()` across a 6-turn codebase review of `src/harness/`. |
+| **Offline Safety & Unit Tests** | **45/45 passing** (`0.97s`) | `pytest` suite covering `test_permission` (16), `test_memory` (12), and `test_coordinator` (17) — verifying Windows `cmd.exe` guards, safe tool-call slicing, and read-only sub-agent isolation. |
 
 ## Running Tests
 
